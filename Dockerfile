@@ -17,11 +17,11 @@ RUN apt-get update && apt-get install -y \
 COPY requirements.txt .
 RUN pip install --no-cache-dir -r requirements.txt
 
-# Copy application code
+# Copy application code (includes hub_agent.py in root)
 COPY . .
 
 # Expose Gradio port
 EXPOSE 7860
 
-# Run the app
-CMD ["python", "app.py"]
+# Run app via hub_agent.py supervisor mode (enables Live Logs + 1s Soft Restart)
+CMD ["python", "hub_agent.py", "--exec", "python app.py"]
