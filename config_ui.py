@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """Setup/config page. Config is stored in MongoDB (MONGO_URI). `python3 config_ui.py gate` runs at boot."""
-import base64, hashlib, hmac, html, http.server, json, os, re, shlex, sys, threading, time, urllib.parse
+import base64, hashlib, hmac, html, http.server, json, os, re, shlex, subprocess, sys, threading, time, urllib.error, urllib.parse, urllib.request
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 CACHE, ENVFILE, RESTART = "/tmp/hermes_config.json", "/tmp/config.env", "/tmp/restart_req"
@@ -93,7 +93,7 @@ def page(msg=""):
             'padding:8px}button{padding:10px 16px;margin-right:8px}</style><h2>Config</h2><p><b>%s</b></p>'
             '<form method="post" action="/config"><input type="hidden" name="_t" value="%s">%s'
             '<label>Extra (KEY=VALUE, one per line)<textarea name="_extra" rows="6">%s</textarea></label>'
-            '<button name="_a" value="save">Save</button><button name="_a" value="restart">Save and restart</button></form>'
+            '<button name="_a" value="test" formtarget="_blank" formnovalidate>Test values</button><button name="_a" value="save">Save</button><button name="_a" value="restart">Save and restart</button></form>'
             ) % (html.escape(msg), token(), "".join(rows), html.escape(extra))
 
 
@@ -116,6 +116,40 @@ def build(form):
     if missing(cfg):
         raise ValueError("Required: " + ", ".join(missing(cfg)))
     return cfg
+
+
+def run_tests(form):
+    saved = load_cache().get("values", {})
+    def val(k):
+        return form.get(k, "").strip() or saved.get(k) or os.environ.get(k, "")
+    out = []
+    try:
+        r = subprocess.run([os.environ.get("TGBAK_BIN") or "tgbak", "list"], capture_output=True, text=True, timeout=90,
+                           env=dict(os.environ, TGBAK_URL=val("TGBAK_URL"), TGBAK_TOKEN=val("TGBAK_TOKEN")))
+        out.append("BACKUP %s\n%s" % ("connected" if r.returncode == 0 else "FAILED", (r.stdout + r.stderr)[-1500:]))
+    except Exception as e:
+        out.append("BACKUP FAILED: " + type(e).__name__)
+    base = (val("LLM_API_BASE") or "https://api.openai.com/v1").rstrip("/")
+    for name, url, headers in (
+            ("TELEGRAM", "https://api.telegram.org/bot%s/getMe" % val("TELEGRAM_BOT_TOKEN"), {}),
+            ("LLM API (/models)", base + "/models", {"Authorization": "Bearer " + val("LLM_API_KEY")})):
+        try:
+            urllib.request.urlopen(urllib.request.Request(url, headers={"User-Agent": "hermes", **headers}), timeout=30).close()
+            out.append(name + " OK")
+        except urllib.error.HTTPError as e:
+            out.append("%s FAILED: HTTP %s" % (name, e.code))
+        except Exception as e:
+            out.append("%s FAILED: %s" % (name, type(e).__name__))
+    try:
+        with open("/tmp/restore.log", errors="replace") as fh:
+            out.append("LAST RESTORE LOG\n" + fh.read()[-2500:])
+    except OSError:
+        out.append("No restore log yet")
+    text = "\n\n".join(out)
+    for secret in (val("TGBAK_TOKEN"), val("TELEGRAM_BOT_TOKEN"), val("LLM_API_KEY")):
+        if secret:
+            text = text.replace(secret, "***")
+    return text
 
 
 def send(h, code, body, extra=None):
@@ -181,6 +215,9 @@ def handle(h, method, gate=False):
     if not hmac.compare_digest(form.get("_t", "").encode(), token().encode()):
         send(h, 403, "Reload the page and try again")
         return False
+    if form.get("_a") == "test":
+        send(h, 200, '<meta charset="utf-8"><pre style="white-space:pre-wrap">%s</pre>' % html.escape(run_tests(form)))
+        return False
     try:
         cfg = build(form)
         save(cfg)
@@ -227,7 +264,12 @@ def gate():
     server = http.server.ThreadingHTTPServer(("0.0.0.0", int(os.environ.get("PORT", "10000"))), H)
     server.daemon_threads = True
     threading.Thread(target=server.serve_forever, daemon=True).start()
-    done.wait()
+    while not done.wait(30):      # a short database outage at boot must not leave the bot waiting for ever
+        if fetch():
+            cfg = load_cache()
+            if cfg["version"] >= schema()["version"] and not missing(cfg):
+                export(cfg)
+                break
     time.sleep(2)
     server.shutdown()
     server.server_close()
