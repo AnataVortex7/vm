@@ -15,7 +15,6 @@ from sysstats import Stats
 import restore_progress
 import backup_status
 import portproxy
-import config_ui
 import webguard
 
 # One password + one brute-force limiter for the whole public port (see webguard.py).
@@ -784,9 +783,7 @@ class PingHandler(http.server.BaseHTTPRequestHandler):
     # ── routes ──
     def do_GET(self):
         route = self.path.split("?", 1)[0]
-        if route == "/config":
-            config_ui.handle(self, "GET")
-        elif portproxy.parse_path(self.path):
+        if portproxy.parse_path(self.path):
             self._port_route("GET")
         elif route == "/_login":
             self._login("GET")
@@ -823,9 +820,6 @@ class PingHandler(http.server.BaseHTTPRequestHandler):
             self.end_headers()
 
     def do_POST(self):
-        if self.path.split("?", 1)[0] == "/config":
-            config_ui.handle(self, "POST")
-            return
         if self.path.split("?", 1)[0] == "/_login":
             self._login("POST")
             return
