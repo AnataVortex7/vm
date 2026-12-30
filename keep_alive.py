@@ -18,8 +18,22 @@ import portproxy
 import config_ui
 import webguard
 
+def _current_ui_basic_auth():
+    # If tests or callers updated UI_BASIC_AUTH directly, honor that first.
+    if UI_BASIC_AUTH != _INITIAL_UI_BASIC_AUTH:
+        return UI_BASIC_AUTH
+    # Live /config cache (updated immediately on Save in /config without waiting for a restart).
+    try:
+        cached = (config_ui.load_cache().get("values", {}).get("UI_BASIC_AUTH") or "").strip()
+        if cached:
+            return cached
+    except Exception:
+        pass
+    return (os.environ.get("UI_BASIC_AUTH", "") or UI_BASIC_AUTH).strip()
+
+
 # One password + one brute-force limiter for the whole public port (see webguard.py).
-GUARD = webguard.Guard(auth_fn=lambda: UI_BASIC_AUTH)     # UI_BASIC_AUTH is defined below; read at call time
+GUARD = webguard.Guard(auth_fn=_current_ui_basic_auth)
 PUBLIC_PORT = int(os.environ.get("PORT", 10000))
 
 # ── Accurate container stats (cgroup based, see sysstats.py) ──
@@ -61,6 +75,7 @@ PICOCLAW_UI_PORT = int(os.environ.get("PICOCLAW_UI_PORT", "18800"))
 PICOCLAW_HEALTH_PORT = int(os.environ.get("PICOCLAW_HEALTH_PORT", "18790"))
 LLM_PROXY_PORT = int(os.environ.get("LOCAL_LLM_PROXY_PORT", "18799"))
 UI_BASIC_AUTH = os.environ.get("UI_BASIC_AUTH", "").strip()
+_INITIAL_UI_BASIC_AUTH = UI_BASIC_AUTH
 
 HOP_BY_HOP_HEADERS = {
     "connection", "keep-alive", "proxy-authenticate", "proxy-authorization",

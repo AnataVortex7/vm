@@ -60,7 +60,9 @@ class Guard:
     @property
     def password(self):
         v = (self._auth_fn() or "").strip()
-        return v.split(":", 1)[1] if ":" in v else ""
+        if not v:
+            return ""
+        return v.split(":", 1)[1].strip() if ":" in v else v
 
     @property
     def enabled(self):
@@ -166,7 +168,7 @@ class Guard:
         return hmac.compare_digest(_digest(candidate), _digest(pw))
 
     def check_basic(self, header_value):
-        """Authorization: Basic ... must equal the full UI_BASIC_AUTH value ("user:password")."""
+        """Authorization: Basic ... matches "user:password" (or plain password if no ':' in UI_BASIC_AUTH)."""
         import base64
         full = (self._auth_fn() or "").strip()
         if not full or not (header_value or "").lower().startswith("basic "):
@@ -175,7 +177,10 @@ class Guard:
             got = base64.b64decode(header_value[6:]).decode("utf-8")
         except Exception:
             return False
-        return hmac.compare_digest(_digest(got), _digest(full))
+        if ":" in full:
+            return hmac.compare_digest(_digest(got), _digest(full))
+        got_pw = got.split(":", 1)[1] if ":" in got else got
+        return hmac.compare_digest(_digest(got_pw), _digest(full))
 
     def _key(self):
         return hashlib.sha256(b"hermes-guard|" + self.password.encode("utf-8")).digest()
