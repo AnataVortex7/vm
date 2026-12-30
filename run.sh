@@ -17,6 +17,6 @@ while [ "$STOP" = 0 ]; do
   [ -f /tmp/restart_req ] || break
   touch /tmp/shutting_down
   pkill -f '/app/(keep_alive|llm_proxy|ram_guard)\.py'
-  pkill -f 'picoclaw gateway'; pkill -x tailscaled; pkill -f 'tsports watch'
+  pkill -f 'picoclaw gateway'  # tailscaled/tsports kept alive for start.sh TS_REUSE
   sleep 3
 done
