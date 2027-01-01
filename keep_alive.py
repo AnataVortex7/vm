@@ -17,6 +17,7 @@ import backup_status
 import portproxy
 import config_ui
 import webguard
+import config_panel
 
 def _current_ui_basic_auth():
     # If tests or callers updated UI_BASIC_AUTH directly, honor that first.
@@ -332,7 +333,7 @@ footer { text-align: center; margin-top: 24px; color: #64748b; font-size: 12px; 
       <thead><tr><th>PID</th><th>Command</th><th>CPU % of limit</th><th>RAM (MB)</th></tr></thead>
       <tbody id="cpu-table"><tr><td colspan="4" style="text-align:center;color:#64748b;">Loading...</td></tr></tbody>
     </table>
-    <a class="dash-link" href="/picoclaw" target="_blank">Open PicoClaw →</a>
+    <a class="dash-link" href="/picoclaw" target="_blank">Open PicoClaw →</a> &nbsp;·&nbsp; <a class="dash-link" href="/config">Config</a> &nbsp;·&nbsp; <a class="dash-link" href="/config/files">File Manager (/root) →</a>
   </div>
   <footer id="foot">Auto-refreshing every 2 seconds</footer>
 </div>
@@ -594,7 +595,7 @@ class PingHandler(http.server.BaseHTTPRequestHandler):
 
     def _blocked_page(self, left):
         body = _LOGIN_PAGE.replace("{{BODY}}", (
-            "<h1>&#128683; Blocked</h1><p class=err>Too many wrong passwords from your IP.</p>"
+            "<h1>&#128683; Blocked</h1><p class=err>Access temporarily blocked.</p>"
             f"<p>Try again in <b>{webguard.human_duration(left)}</b>.</p>"))
         self._send(429, "text/html; charset=utf-8", body, {"Retry-After": str(left), "Cache-Control": "no-store"})
 
@@ -697,12 +698,11 @@ class PingHandler(http.server.BaseHTTPRequestHandler):
             if blocked:
                 self._blocked_page(blocked)
                 return
-            err = f"Wrong password. {remaining} attempt(s) left before your IP is blocked for " \
-                  f"{webguard.human_duration(GUARD.block_secs)}."
+            err = "Invalid password."
         body = _LOGIN_PAGE.replace("{{BODY}}", (
             "<h1>&#128274; Hermes</h1><form method=post action=\"/_login\">"
             f"<input type=hidden name=next value=\"{html.escape(nxt, quote=True)}\">"
-            "<input type=password name=password placeholder=Password autocomplete=current-password autofocus>"
+            "<input type=password name=password placeholder=\"Enter your minimum 8-digit password\" autocomplete=current-password autofocus>"
             "<button>Open</button></form>" + (f"<p class=err>{html.escape(err)}</p>" if err else "")))
         self._send(200, "text/html; charset=utf-8", body, {"Cache-Control": "no-store"})
 
@@ -796,11 +796,20 @@ class PingHandler(http.server.BaseHTTPRequestHandler):
         if self.command != "HEAD":
             self.wfile.write(data)
 
+    # ── /config/files : full /root file manager & real-time editor ──
+    def _config_files_route(self, method):
+        if not self._need_login():
+            return
+        self.command = method
+        config_panel.handle(self, method)
+
     # ── routes ──
     def do_GET(self):
         route = self.path.split("?", 1)[0]
         if route == "/config":
             config_ui.handle(self, "GET")
+        elif config_panel.is_config_path(self.path):
+            self._config_files_route("GET")
         elif portproxy.parse_path(self.path):
             self._port_route("GET")
         elif route == "/_login":
@@ -830,6 +839,8 @@ class PingHandler(http.server.BaseHTTPRequestHandler):
     def _write_method(self, method):
         if portproxy.parse_path(self.path):
             self._port_route(method)
+        elif config_panel.is_config_path(self.path):
+            self._config_files_route(method)
         elif _is_picoclaw_path(self.path):
             self._picoclaw(method)
         else:
@@ -865,6 +876,8 @@ class PingHandler(http.server.BaseHTTPRequestHandler):
     def do_HEAD(self):
         if portproxy.parse_path(self.path):
             self._port_route("HEAD")
+        elif config_panel.is_config_path(self.path):
+            self._config_files_route("HEAD")
         elif _is_picoclaw_path(self.path):
             self._picoclaw("HEAD")
         else:

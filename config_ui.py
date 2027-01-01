@@ -90,7 +90,7 @@ def page(msg=""):
     return ('<!doctype html><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">'
             '<title>Hermes config</title><style>:root{color-scheme:light dark}body{font:16px sans-serif;max-width:34rem;'
             'margin:auto;padding:1rem}input,textarea{display:block;width:100%%;box-sizing:border-box;margin:4px 0 12px;'
-            'padding:8px}button{padding:10px 16px;margin-right:8px}</style><h2>Config</h2><p><b>%s</b></p>'
+            'padding:8px}button{padding:10px 16px;margin-right:8px}</style><div style="display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap"><h2 style="margin:0">Config</h2><a href="/config/files" style="display:inline-block;padding:8px 14px;border-radius:8px;background:#0284c7;color:#fff;text-decoration:none;font-weight:600;font-size:14px">&#128194; Server File Manager (/root) &rarr;</a></div><p><b>%s</b></p>'
             '<form method="post" action="/config"><input type="hidden" name="_t" value="%s">%s'
             '<label>Extra (KEY=VALUE, one per line)<textarea name="_extra" rows="6">%s</textarea></label>'
             '<button name="_a" value="test" formtarget="_blank" formnovalidate>Test values</button><button name="_a" value="save">Save</button><button name="_a" value="restart">Save and restart</button></form>'
